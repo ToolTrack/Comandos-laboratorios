@@ -1,0 +1,147 @@
+Laboratorio 10
+
+=============================================
+LAB ISSABEL PBX EN DIGITAL OCEAN
+=============================================
+
+DATOS:
+IP DE LA PBX:            IP_PBX  (sale en el panel de Digital Ocean)
+EXTENSION ESTUDIANTE:    2221
+EXTENSION PROFESOR:      2220   secret: Teletubies123$
+
+AVISO: cambia IP_PBX por la IP real del droplet en todo el archivo
+
+
+=============================================
+PASO 1: CREAR EL DROPLET
+=============================================
+
+EN EL NAVEGADOR: cloud.digitalocean.com
+Create > Droplets
+Region: New York (NYC1)
+Imagen: Rocky Linux > version 8
+Tamaño: Basic > Regular > 2 GB RAM / 1 CPU (o mas)
+Autenticacion: SSH Key (la de tu server RHEL) o Password
+Hostname: issabel-leslie
+Create Droplet > copiar la IP
+
+AVISO: con 1 GB de RAM la instalacion puede fallar. Usa minimo 2 GB
+
+
+=============================================
+PASO 2: ENTRAR Y ACTUALIZAR
+=============================================
+
+EN WINDOWS (POWERSHELL) O EN EL SERVER RHEL:
+ssh root@IP_PBX
+
+ESCRIBIR yes LA PRIMERA VEZ
+
+DENTRO DEL DROPLET:
+cat /etc/redhat-release
+yum update -y
+yum install wget -y
+
+
+=============================================
+PASO 3 Y 4: INSTALAR ISSABEL
+=============================================
+
+DENTRO DEL DROPLET:
+wget http://repo.issabel.org/issabel5-netinstall.sh
+ls -l issabel5-netinstall.sh
+bash issabel5-netinstall.sh
+
+EN LAS PANTALLAS DEL INSTALADOR:
+Asterisk: elegir 16 o 18
+Contraseña de MariaDB: escribirla y confirmarla (anotala)
+Contraseña del usuario admin del portal web: escribirla y confirmarla (anotala, NO dejar la de defecto)
+
+AVISO: tarda entre 15 y 30 minutos. Si pide reiniciar, acepta, vuelve a entrar con ssh root@IP_PBX y sigue
+
+CUANDO TERMINE, VOLVER A ENTRAR:
+ssh root@IP_PBX
+systemctl stop fail2ban
+systemctl disable fail2ban
+systemctl status fail2ban
+systemctl status asterisk
+
+
+=============================================
+PASO 5: ENTRAR A LA CONSOLA WEB
+=============================================
+
+EN EL NAVEGADOR DE WINDOWS:
+https://IP_PBX
+
+AVISO: si sale advertencia de seguridad: Avanzado > Continuar
+
+usuario: admin   contraseña: la que pusiste en el instalador
+
+
+=============================================
+PASO 6: CREAR LAS EXTENSIONES
+=============================================
+
+EN LA CONSOLA WEB:
+PBX > PBX Configuration > Extensions
+Device: Generic SIP Device > Submit
+
+EXTENSION DEL PROFESOR:
+User Extension: 2220
+Display Name: Profesor
+secret: Teletubies123$
+Submit
+
+REPETIR PARA LA TUYA:
+User Extension: 2221
+Display Name: Leslie 20261154
+secret: Teletubies123$
+Submit
+
+AVISO: arriba sale una barra roja "Apply Config". Hay que darle clic, si no, las extensiones no funcionan
+
+DENTRO DEL DROPLET (comprobar):
+asterisk -rx "sip show peers"
+
+
+=============================================
+PASO 7: SOFTPHONE CON LA EXTENSION 2221
+=============================================
+
+MICROSIP (WINDOWS):
+Menu > Add account
+Account name: Leslie
+SIP Server: IP_PBX
+SIP Proxy: (vacio)
+Username: 2221
+Domain: IP_PBX
+Login: 2221
+Password: Teletubies123$
+Save
+
+ZOIPER (CELULAR):
+Usuario: 2221@IP_PBX
+Contraseña: Teletubies123$
+Login > si pregunta proveedor: Skip > SIP UDP
+
+DEBE SALIR EN VERDE: Online / Registered
+
+PRUEBA:
+llamar a *43 (prueba de eco, escuchas tu voz)
+llamar a 2220 (profesor)
+
+DENTRO DEL DROPLET (comprobar que 2221 esta registrada):
+asterisk -rx "sip show peers"
+
+DEBE SALIR 2221 con la IP de tu equipo y OK
+
+
+=============================================
+ENTREGABLE PARA EL PROFESOR
+=============================================
+
+IP de la PBX: IP_PBX
+Usuario: admin   Contraseña: la que pusiste
+Extension estudiante: 2221
+Extension profesor: 2220   secret: Teletubies123$
