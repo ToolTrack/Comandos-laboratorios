@@ -1,0 +1,111 @@
+Laboratorio 1
+
+PRACTICA 2: Configuración de parámetros de red
+============================================
+
+ip addr
+ip route
+nmcli connection show
+
+
+DHCP con nmcli
+
+sudo nmcli connection modify ens33 ipv4.method auto
+sudo nmcli connection up ens33
+ip addr
+ping -c 3 google.com
+
+
+IP estática con nmcli
+
+sudo nmcli connection modify ens33 ipv4.method manual ipv4.addresses 192.168.106.100/24 ipv4.gateway 192.168.106.2
+sudo nmcli connection modify ens33 ipv4.dns "8.8.8.8,8.8.4.4"
+sudo nmcli connection up ens33
+ip addr
+nmcli device show ens33
+cat /etc/resolv.conf
+ping -c 3 google.com
+
+
+Volver a DHCP
+
+sudo nmcli connection modify ens33 ipv4.method auto ipv4.addresses "" ipv4.gateway "" ipv4.dns ""
+sudo nmcli connection up ens33
+ping -c 3 google.com
+
+
+nmtui
+
+sudo nmtui
+
+    Editar una conexión > ens33 > IPv4 Manual
+    Direcciones: 192.168.106.100/24
+    Puerta de enlace: 192.168.106.2
+    DNS: 8.8.8.8 y 8.8.4.4
+    Aceptar > Atrás > Activar una conexión > desactivar y activar ens33
+
+ip addr
+nmcli device show ens33
+ping -c 3 google.com
+
+
+Archivo de configuración
+
+sudo ls /etc/NetworkManager/system-connections/
+sudo vi /etc/NetworkManager/system-connections/ens33.nmconnection
+
+    [ipv4]
+    method=manual
+    address1=192.168.106.100/24,192.168.106.2
+    dns=8.8.8.8;8.8.4.4;
+
+sudo chmod 600 /etc/NetworkManager/system-connections/ens33.nmconnection
+sudo nmcli connection reload
+sudo nmcli connection up ens33
+ip addr
+nmcli device show ens33
+ping -c 3 google.com
+
+
+PRACTICA 3: Gestión de usuarios y grupos
+============================================
+
+whoami
+sudo useradd leslie
+sudo passwd leslie
+sudo usermod -aG wheel leslie
+id leslie
+sudo groupadd guest
+sudo useradd usuario_guest
+sudo usermod -aG guest usuario_guest
+id usuario_guest
+getent group guest
+sudo userdel -r usuario_guest
+sudo groupdel guest
+id usuario_guest
+getent group guest
+
+
+PRACTICA 4: Gestión de permisos de archivos
+============================================
+
+mkdir materia
+cd materia
+vi estudiante.txt
+
+    Leslie Rachell de los Santos Feliz
+    20261154
+
+cat estudiante.txt
+ls -l estudiante.txt
+chmod 700 estudiante.txt
+ls -l estudiante.txt
+chmod 070 estudiante.txt
+ls -l estudiante.txt
+cd ..
+mkdir materia2
+sudo chmod 470 materia/estudiante.txt
+cp materia/estudiante.txt materia2/
+ls -l materia2/
+rm -rf materia
+ls
