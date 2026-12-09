@@ -1,0 +1,145 @@
+Laboratorio 8
+
+=============================================
+PRACTICA 1: DOCKER + NGINX
+=============================================
+
+cat /etc/redhat-release
+sudo dnf remove -y docker docker-client docker-client-latest docker-common docker-latest docker-latest-logrotate docker-logrotate docker-engine podman runc
+sudo dnf -y install dnf-plugins-core
+sudo dnf config-manager --add-repo https://download.docker.com/linux/rhel/docker-ce.repo
+sudo dnf install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker
+sudo systemctl status docker
+docker --version
+sudo docker run hello-world
+sudo docker pull nginx
+sudo docker images
+sudo mkdir -p /home/website
+sudo docker run -d --name nginx-web -p 8888:80 -v /home/website:/usr/share/nginx/html:Z nginx
+sudo docker ps
+
+nano $HOME/index.html
+
+DENTRO DE NANO ESCRIBIR:
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Practica Docker</title>
+</head>
+<body>
+    <h1>Practica Docker NGINX</h1>
+    <p>Nombre: Leslie Rachell de los Santos Feliz</p>
+    <p>Matricula: 20261154</p>
+</body>
+</html>
+GUARDAR: Ctrl+O  Enter  Ctrl+X
+
+cat $HOME/index.html
+sudo cp $HOME/index.html /home/website/
+ls -lZ /home/website
+sudo firewall-cmd --permanent --add-port=8888/tcp
+sudo firewall-cmd --reload
+curl http://127.0.0.1:8888
+
+EN EL NAVEGADOR DE LA VM:
+http://127.0.0.1:8888
+
+
+=============================================
+PRACTICA 2: PORTAINER
+=============================================
+
+sudo docker pull portainer/portainer-ce:lts
+sudo docker images
+sudo docker volume create portainer_data
+sudo docker run -d -p 8000:8000 -p 9000:9000 -p 9443:9443 --name portainer --restart=always --privileged -v /var/run/docker.sock:/var/run/docker.sock -v portainer_data:/data portainer/portainer-ce:lts
+sudo docker ps
+sudo firewall-cmd --permanent --add-port=8000/tcp --add-port=9000/tcp --add-port=9443/tcp
+sudo firewall-cmd --reload
+sudo docker restart portainer
+
+EN EL NAVEGADOR DE LA VM:
+https://127.0.0.1:9443
+
+AVISO: si sale advertencia de seguridad: Avanzado > Aceptar el riesgo y continuar
+AVISO: tienes 5 minutos para crear el usuario. Si sale timeout, corre otra vez: sudo docker restart portainer
+
+usuario: admin   contraseña: minimo 12 caracteres
+Create user > Get Started (entorno local)
+local > Containers > marcar nginx-web > Stop
+
+EN EL NAVEGADOR:
+http://127.0.0.1:8888
+
+YA NO DEBE CARGAR (el contenedor esta detenido)
+
+
+=============================================
+PRACTICA 3: WORDPRESS CON DOCKER COMPOSE
+=============================================
+
+sudo dnf install -y docker-compose-plugin --repo=docker-ce-stable
+rpm -q docker-compose-plugin
+docker compose version
+mkdir -p $HOME/wordpress
+cd $HOME/wordpress
+
+PEGAR TODO ESTE BLOQUE JUNTO:
+tee docker-compose.yml <<EOF
+services:
+  db:
+    image: mysql:8.0
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root2026
+      MYSQL_DATABASE: wordpress
+      MYSQL_USER: wpuser
+      MYSQL_PASSWORD: wp2026
+    volumes:
+      - db_data:/var/lib/mysql
+
+  wordpress:
+    image: wordpress:latest
+    depends_on:
+      - db
+    restart: always
+    ports:
+      - "8081:80"
+    environment:
+      WORDPRESS_DB_HOST: db:3306
+      WORDPRESS_DB_USER: wpuser
+      WORDPRESS_DB_PASSWORD: wp2026
+      WORDPRESS_DB_NAME: wordpress
+    volumes:
+      - wp_data:/var/www/html
+
+volumes:
+  db_data:
+  wp_data:
+EOF
+
+cat docker-compose.yml
+docker compose config
+echo '{ "max-concurrent-downloads": 1 }' | sudo tee /etc/docker/daemon.json
+cat /etc/docker/daemon.json
+sudo systemctl restart docker
+sudo -v
+until sudo docker compose pull; do echo "Reintentando..."; sleep 5; done
+sudo docker images
+sudo ss -tlnp | grep 8081
+sudo docker compose up -d
+sudo docker compose ps
+sudo firewall-cmd --permanent --add-port=8081/tcp
+sudo firewall-cmd --reload
+
+EN EL NAVEGADOR DE LA VM:
+http://127.0.0.1:8081
+
+AVISO: si sale Error establishing a database connection, espera 1 minuto y recarga (MySQL tarda en arrancar)
+
+Idioma: Español > Continuar
+Titulo del sitio: Practica SO3 Leslie 20261154
+Usuario: admin   Contraseña: la que quieras   Correo: tu correo
+Instalar WordPress > Acceder
