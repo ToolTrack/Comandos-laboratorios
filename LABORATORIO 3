@@ -1,0 +1,127 @@
+Laboratorio 3
+
+=============================================
+PRACTICA 1: GRUB2
+=============================================
+
+sudo grep TIMEOUT /etc/default/grub
+sudo nano /etc/default/grub
+
+DENTRO DE NANO CAMBIAR LA LINEA A:
+GRUB_TIMEOUT=20
+GUARDAR: Ctrl+O  Enter  Ctrl+X
+
+sudo grub2-editenv - unset menu_auto_hide
+sudo grub2-mkconfig -o /boot/grub2/grub.cfg
+sudo grep timeout /boot/grub2/grub.cfg
+sudo reboot
+
+
+RECUPERAR CONTRASEÑA DE ROOT
+
+sudo reboot
+
+EN EL MENU DE GRUB:
+presionar e
+bajar a la linea que empieza con linux
+al final de esa linea escribir:  rd.break
+presionar Ctrl+X
+
+mount -o remount,rw /sysroot
+chroot /sysroot
+passwd root
+touch /.autorelabel
+exit
+exit
+
+AVISO: reinicia y tarda unos minutos, es normal
+
+su -
+whoami
+exit
+
+
+=============================================
+PRACTICA 2: SCRIPTS
+=============================================
+
+SCRIPT 1
+
+nano cp_home.sh
+
+DENTRO DE NANO ESCRIBIR:
+#!/bin/bash
+FECHA=$(date +"%d-%m-%Y:%H:%M")
+USUARIO=$(whoami)
+tar --force-local -czvf "/tmp/cp_home_$FECHA.tar.gz" -C /home "$USUARIO"
+echo "Backup creado: /tmp/cp_home_$FECHA.tar.gz"
+GUARDAR: Ctrl+O  Enter  Ctrl+X
+
+chmod +x cp_home.sh
+./cp_home.sh
+ls -lh /tmp/cp_home_*.tar.gz
+
+
+SCRIPT 2
+
+sudo dnf install -y net-tools
+nano ifconf.sh
+
+DENTRO DE NANO ESCRIBIR:
+#!/bin/bash
+read -p "Nombre del archivo: " nombre
+ifconfig > "$HOME/Escritorio/$nombre.txt"
+echo "Archivo creado: $HOME/Escritorio/$nombre.txt"
+GUARDAR: Ctrl+O  Enter  Ctrl+X
+
+chmod +x ifconf.sh
+./ifconf.sh
+
+CUANDO PREGUNTE EL NOMBRE ESCRIBIR: red_rhel
+
+ls ~/Escritorio
+cat ~/Escritorio/red_rhel.txt
+
+
+=============================================
+PRACTICA 3: BRIDGE Y SSH
+=============================================
+
+EN VMWARE: VM > Settings > Network Adapter > Bridged > OK
+
+EN LA VM:
+sudo nmcli connection modify ens33 ipv4.method auto ipv4.addresses "" ipv4.gateway "" ipv4.dns ""
+sudo nmcli connection up ens33
+ip a
+sudo dnf install -y openssh-server
+sudo systemctl enable --now sshd
+sudo systemctl status sshd
+
+AVISO: anota la IP que sale en ip a. Esa va donde dice IP_DE_LA_VM
+
+EN WINDOWS (POWERSHELL):
+ping IP_DE_LA_VM
+ssh lsantos@IP_DE_LA_VM
+
+ESCRIBIR yes Y LUEGO LA CONTRASEÑA
+
+exit
+
+ssh-keygen -t ed25519 -f $env:USERPROFILE\.ssh\id_ed25519
+
+CUANDO PIDA PASSPHRASE: Enter  Enter
+
+dir $env:USERPROFILE\.ssh
+type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh lsantos@IP_DE_LA_VM "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys && restorecon -Rv ~/.ssh"
+
+PIDE LA CONTRASEÑA POR ULTIMA VEZ
+
+ssh lsantos@IP_DE_LA_VM
+
+AVISO: ahora debe entrar SIN pedir contraseña
+
+exit
+
+EN LA VM:
+ls -la ~/.ssh
+cat ~/.ssh/authorized_keys
