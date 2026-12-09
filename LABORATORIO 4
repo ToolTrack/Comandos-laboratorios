@@ -1,0 +1,200 @@
+Laboratorio 4
+
+=============================================
+PRACTICA 1: SERVIDOR HTTP APACHE
+=============================================
+
+cat /etc/redhat-release
+ip -br address
+sudo dnf install httpd -y
+httpd -v
+sudo systemctl enable --now httpd
+sudo systemctl status httpd
+sudo mkdir -p /var/www/html
+sudo mkdir -p /var/www/site8080
+
+sudo nano /var/www/html/index.html
+
+DENTRO DE NANO ESCRIBIR:
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Hola Mundo</title>
+</head>
+<body>
+    <h1>Hola Mundo</h1>
+</body>
+</html>
+GUARDAR: Ctrl+O  Enter  Ctrl+X
+
+sudo nano /var/www/site8080/index.html
+
+DENTRO DE NANO ESCRIBIR:
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Datos del estudiante</title>
+</head>
+<body>
+    <h1>Practica de servidor HTTP</h1>
+    <p>Nombre: Leslie Rachell de los Santos Feliz</p>
+    <p>Matricula: 20261154</p>
+    <p>Materia: Sistemas Operativos III</p>
+</body>
+</html>
+GUARDAR: Ctrl+O  Enter  Ctrl+X
+
+ls -l /var/www/html/index.html
+ls -l /var/www/site8080/index.html
+
+sudo nano /etc/httpd/conf.d/practica.conf
+
+DENTRO DE NANO ESCRIBIR:
+Listen 8080
+
+<VirtualHost *:80>
+    ServerName hola.local
+    DocumentRoot "/var/www/html"
+    <Directory "/var/www/html">
+        Require all granted
+    </Directory>
+    ErrorLog /var/log/httpd/hola_error.log
+    CustomLog /var/log/httpd/hola_access.log combined
+</VirtualHost>
+
+<VirtualHost *:8080>
+    ServerName estudiante.local
+    DocumentRoot "/var/www/site8080"
+    <Directory "/var/www/site8080">
+        Require all granted
+    </Directory>
+    ErrorLog /var/log/httpd/estudiante_error.log
+    CustomLog /var/log/httpd/estudiante_access.log combined
+</VirtualHost>
+GUARDAR: Ctrl+O  Enter  Ctrl+X
+
+sudo dnf install policycoreutils-python-utils -y
+sudo semanage port -l | grep -E 'http_port_t|http_cache_port_t'
+sudo semanage port -m -t http_port_t -p tcp 8080
+sudo semanage port -l | grep http_port_t
+sudo firewall-cmd --permanent --add-port=80/tcp
+sudo firewall-cmd --permanent --add-port=8080/tcp
+sudo firewall-cmd --reload
+sudo firewall-cmd --list-ports
+sudo apachectl configtest
+sudo systemctl restart httpd
+sudo systemctl status httpd
+sudo ss -lntp | grep httpd
+curl http://127.0.0.1/
+curl http://127.0.0.1:8080/
+curl -s http://127.0.0.1/ | grep "Hola Mundo"
+curl -s http://127.0.0.1:8080/ | grep "Leslie Rachell"
+ip -br address
+
+EN EL NAVEGADOR DE WINDOWS:
+http://IP_DE_LA_VM
+http://IP_DE_LA_VM:8080
+
+
+=============================================
+PRACTICA 2: SERVIDOR DE CORREO POSTFIX
+=============================================
+
+AVISO: necesitas la contraseña de aplicacion de Gmail de leslierachell12345@gmail.com (16 letras, sin espacios). Tenla a mano antes de empezar
+
+cat /etc/redhat-release
+ping -c 3 google.com
+timeout 8 bash -c 'echo > /dev/tcp/smtp.gmail.com/587' && echo 'Puerto 587 accesible' || echo 'No se pudo conectar'
+
+sudo dnf install postfix cyrus-sasl cyrus-sasl-plain s-nail nano -y
+sudo systemctl enable --now postfix
+sudo systemctl status postfix
+postconf -m
+
+sudo postconf -e "myhostname = correo.localdomain"
+sudo postconf -e "mydomain = localdomain"
+sudo postconf -e 'myorigin = $myhostname'
+sudo postconf -e "inet_interfaces = loopback-only"
+sudo postconf -e "inet_protocols = ipv4"
+sudo postconf -e "mynetworks = 127.0.0.0/8"
+sudo postconf -e "relayhost = [smtp.gmail.com]:587"
+sudo postconf -e "smtp_sasl_auth_enable = yes"
+sudo postconf -e "smtp_sasl_security_options = noanonymous"
+sudo postconf -e "smtp_tls_security_level = encrypt"
+sudo postconf -e "smtp_sasl_password_maps = lmdb:/etc/postfix/sasl_passwd"
+postconf -n
+
+sudo nano /etc/postfix/sasl_passwd
+
+DENTRO DE NANO ESCRIBIR (cambiar la contraseña por la real):
+[smtp.gmail.com]:587 leslierachell12345@gmail.com:CONTRASEÑA_DE_APLICACION
+GUARDAR: Ctrl+O  Enter  Ctrl+X
+
+sudo chown root:root /etc/postfix/sasl_passwd
+sudo chmod 600 /etc/postfix/sasl_passwd
+sudo postmap lmdb:/etc/postfix/sasl_passwd
+sudo chown root:root /etc/postfix/sasl_passwd.lmdb
+sudo chmod 600 /etc/postfix/sasl_passwd.lmdb
+sudo postfix check
+sudo systemctl restart postfix
+sudo systemctl status postfix
+
+echo "Prueba de correo desde Postfix en RHEL 10" | mailx -r leslierachell12345@gmail.com -s "Prueba Postfix" delossantosleslie00014@gmail.com
+
+printf 'Nombre: Leslie Rachell de los Santos Feliz\nMatricula: 20261154\n' | mailx -r leslierachell12345@gmail.com -s "MambruSeFueALaGuerra" os3conadrian@gmail.com
+
+sudo journalctl -u postfix -n 20 --no-pager
+mailq
+
+AVISO: en journalctl debe salir status=sent. Si sale authentication failed, la contraseña de aplicacion esta mal
+
+
+=============================================
+PRACTICA 3: SERVIDOR DE IMPRESION CUPS
+=============================================
+
+cat /etc/redhat-release
+rpm -q cups cups-pdf
+ip -4 addr show ens33
+ping -c 4 8.8.8.8
+sudo subscription-manager status
+sudo subscription-manager repos --enable codeready-builder-for-rhel-10-$(arch)-rpms
+sudo dnf install -y https://dl.fedoraproject.org/pub/epel/epel-release-latest-10.noarch.rpm
+sudo dnf repolist
+sudo dnf install -y cups cups-pdf
+sudo systemctl enable --now cups
+systemctl status cups
+sudo ss -tlnp | grep 631
+
+lpstat -p -d
+sudo lpadmin -d Cups-PDF
+echo "Prueba local RHEL 10" | lp -d Cups-PDF
+ls -lh "$(xdg-user-dir DESKTOP)"/*.pdf
+
+sudo cupsctl --remote-any --share-printers
+sudo lpadmin -p Cups-PDF -o printer-is-shared=true
+sudo systemctl restart cups
+sudo ss -tlnp | grep 631
+sudo firewall-cmd --permanent --add-service=ipp
+sudo firewall-cmd --reload
+sudo firewall-cmd --list-services
+
+EN WINDOWS:
+Configuracion > Bluetooth y dispositivos > Impresoras y escaneres > Agregar dispositivo
+Agregar manualmente / La impresora que deseo no esta en la lista
+Seleccionar una impresora compartida por nombre:
+http://IP_DE_LA_VM:631/printers/Cups-PDF
+Fabricante: Microsoft   Impresora: Microsoft PS Class Driver
+Siguiente > Finalizar
+Abrir un documento de Word > Imprimir > elegir Cups-PDF > Imprimir
+
+EN LA VM:
+lpstat -W all -o Cups-PDF
+sudo ls -lh /var/spool/cups-pdf/ANONYMOUS/
+sudo cp /var/spool/cups-pdf/ANONYMOUS/*.pdf ~/Escritorio/
+sudo chown lsantos:lsantos ~/Escritorio/*.pdf
+ls -lh ~/Escritorio
+
+AVISO: abre el PDF con doble clic desde el Escritorio para mostrarlo
