@@ -1,0 +1,265 @@
+Laboratorio 7
+
+=============================================
+DATOS QUE SE USAN EN TODO EL MODULO
+=============================================
+
+SERVER (RHEL):          192.168.106.10
+CLIENTE LINUX:          192.168.106.20
+WINDOWS:                192.168.106.30
+GATEWAY:                192.168.106.2
+DOMINIO:                SO3.INET
+
+AVISO: haz un snapshot de las VMs antes de empezar
+AVISO: si las VMs estan en Bridge, corre ip route y cambia 192.168.106 por la red que salga, en TODO el archivo
+
+
+=============================================
+ANTES DE EMPEZAR: IP FIJA
+=============================================
+
+EN SERVER:
+sudo nmcli connection modify ens33 ipv4.method manual ipv4.addresses 192.168.106.10/24 ipv4.gateway 192.168.106.2 ipv4.dns "8.8.8.8,8.8.4.4"
+sudo nmcli connection up ens33
+ip a
+
+EN CLIENTE LINUX:
+sudo nmcli connection modify ens33 ipv4.method manual ipv4.addresses 192.168.106.20/24 ipv4.gateway 192.168.106.2 ipv4.dns "8.8.8.8,8.8.4.4"
+sudo nmcli connection up ens33
+ping -c 3 192.168.106.10
+
+
+=============================================
+PRACTICA 1: NFS
+=============================================
+
+EN SERVER:
+sudo dnf install -y nfs-utils
+sudo systemctl enable --now nfs-server
+sudo mkdir -p /OS3
+sudo touch /OS3/Adrian{1..100}.txt
+ls /OS3 | wc -l
+sudo chown -R nobody:nobody /OS3
+sudo chmod 777 /OS3
+sudo chmod 666 /OS3/*
+ls -ld /OS3
+echo "/OS3 192.168.106.0/24(rw,sync)" | sudo tee /etc/exports
+cat /etc/exports
+sudo exportfs -rav
+sudo exportfs -v
+sudo firewall-cmd --permanent --add-service=nfs --add-service=rpc-bind --add-service=mountd
+sudo firewall-cmd --reload
+sudo firewall-cmd --list-services
+
+EN CLIENTE LINUX:
+sudo dnf install -y nfs-utils
+showmount -e 192.168.106.10
+sudo mkdir -p /mnt/OS3
+sudo mount -t nfs 192.168.106.10:/OS3 /mnt/OS3
+df -h | grep OS3
+ls /mnt/OS3 | wc -l
+echo "192.168.106.10:/OS3 /mnt/OS3 nfs defaults,_netdev 0 0" | sudo tee -a /etc/fstab
+cat /etc/fstab
+sudo umount /mnt/OS3
+sudo systemctl daemon-reload
+sudo mount -a
+df -hT /mnt/OS3
+findmnt /mnt/OS3
+touch /mnt/OS3/prueba_cliente.txt
+ls -l /mnt/OS3/prueba_cliente.txt
+sudo touch /mnt/OS3/archivo_root.txt
+ls -l /mnt/OS3/archivo_root.txt
+sudo reboot
+
+CUANDO SUBA EL CLIENTE:
+df -h | grep OS3
+ls /mnt/OS3
+
+
+=============================================
+PRACTICA 2: SAMBA FILESERVER
+=============================================
+
+EN SERVER:
+whoami
+hostname
+cat /etc/redhat-release
+ip -4 a
+sudo dnf install -y samba samba-client samba-common-tools policycoreutils-python-utils
+sudo groupadd smbgrupo
+sudo usermod -aG smbgrupo lsantos
+id lsantos
+sudo mkdir -p /srv/samba/compartida
+sudo chown root:smbgrupo /srv/samba/compartida
+sudo chmod 2770 /srv/samba/compartida
+ls -ld /srv/samba/compartida
+getenforce
+sudo semanage fcontext -a -t samba_share_t "/srv/samba/compartida(/.*)?"
+sudo restorecon -Rv /srv/samba/compartida
+ls -Zd /srv/samba/compartida
+sudo touch /srv/samba/compartida/adrian{1..100}.txt
+sudo chown root:smbgrupo /srv/samba/compartida/*
+sudo chmod 660 /srv/samba/compartida/*
+sudo restorecon -Rv /srv/samba/compartida
+ls /srv/samba/compartida | wc -l
+sudo cp /etc/samba/smb.conf /etc/samba/smb.conf.bak
+
+PEGAR TODO ESTE BLOQUE JUNTO:
+sudo tee -a /etc/samba/smb.conf <<EOF
+
+[compartida]
+   path = /srv/samba/compartida
+   valid users = @smbgrupo
+   writable = yes
+   browseable = yes
+   create mask = 0660
+   directory mask = 2770
+EOF
+
+testparm -s
+sudo smbpasswd -a lsantos
+
+ESCRIBIR UNA CONTRASEÑA DE SAMBA DOS VECES (se usa en Windows)
+
+sudo pdbedit -L
+sudo systemctl enable --now smb
+systemctl status smb --no-pager
+sudo firewall-cmd --permanent --add-service=samba
+sudo firewall-cmd --reload
+sudo firewall-cmd --list-services
+smbclient -L localhost -U lsantos
+
+EN WINDOWS (CMD):
+ping 192.168.106.10
+net use Z: \\192.168.106.10\compartida /user:lsantos *
+
+ESCRIBIR LA CONTRASEÑA DE SAMBA
+
+net use
+
+EN WINDOWS: abrir el Explorador > disco Z: > abrir adrian99.txt
+escribir:  el zumzum de la carabela
+Guardar (Ctrl+S) y cerrar
+
+EN SERVER:
+cat /srv/samba/compartida/adrian99.txt
+sudo smbstatus
+
+PRUEBA DE ACCESO DENEGADO (opcional):
+
+EN SERVER:
+sudo useradd invitado
+sudo smbpasswd -a invitado
+
+EN WINDOWS (CMD):
+net use * /delete /y
+net use Z: \\192.168.106.10\compartida /user:invitado *
+
+DEBE SALIR ACCESO DENEGADO
+
+EN SERVER:
+sudo smbpasswd -x invitado
+sudo userdel -r invitado
+
+
+=============================================
+PRACTICA 3: CONTROLADOR DE DOMINIO SAMBA4
+=============================================
+
+AVISO: esta practica borra la configuracion de Samba de la Practica 2. Muestrale la Practica 2 al maestro ANTES de empezar esta
+
+EN SERVER:
+sudo useradd lanegracubana
+echo 'lanegracubana:20261154' | sudo chpasswd
+id lanegracubana
+sudo hostnamectl set-hostname dc-20261154.so3.inet
+echo "192.168.106.10 dc-20261154.so3.inet dc-20261154" | sudo tee -a /etc/hosts
+hostname -f
+sudo nmcli con mod ens33 ipv4.method manual ipv4.addresses 192.168.106.10/24 ipv4.gateway 192.168.106.2 ipv4.dns 192.168.106.2 ipv4.ignore-auto-dns yes
+sudo nmcli con up ens33
+ip -4 a show ens33
+cat /etc/resolv.conf
+ping -c 3 google.com
+sudo setenforce 0
+sudo sed -i 's/^SELINUX=enforcing/SELINUX=permissive/' /etc/selinux/config
+getenforce
+sudo firewall-cmd --permanent --add-port=53/tcp --add-port=53/udp --add-port=88/tcp --add-port=88/udp --add-port=135/tcp --add-port=139/tcp --add-port=389/tcp --add-port=389/udp --add-port=445/tcp --add-port=464/tcp --add-port=464/udp --add-port=636/tcp --add-port=3268/tcp --add-port=3269/tcp --add-port=49152-65535/tcp
+sudo firewall-cmd --reload
+sudo firewall-cmd --list-ports
+timedatectl
+sudo systemctl disable --now smb nmb winbind
+sudo curl -fsSL -o /etc/pki/rpm-gpg/RPM-GPG-KEY-TISSAMBA-10 https://samba.tranquil.it/RPM-GPG-KEY-TISSAMBA-10
+sha256sum /etc/pki/rpm-gpg/RPM-GPG-KEY-TISSAMBA-10
+sudo rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-TISSAMBA-10
+
+PEGAR TODO ESTE BLOQUE JUNTO:
+sudo tee /etc/yum.repos.d/tissamba.repo > /dev/null << 'EOF'
+[tis-samba]
+name=tis-samba
+baseurl=https://samba.tranquil.it/redhat10/samba-4.24/
+gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-TISSAMBA-10
+priority=1
+EOF
+
+sudo subscription-manager repos --enable codeready-builder-for-rhel-10-$(arch)-rpms
+sudo dnf install -y https://dl.fedoraproject.org/pub/epel/epel-release-latest-10.noarch.rpm
+dnf repolist
+sudo dnf install -y samba samba-dc samba-winbind samba-winbind-clients samba-client krb5-workstation
+rpm -q samba samba-dc python3-setproctitle
+sudo mv /etc/samba/smb.conf /etc/samba/smb.conf.bak2
+sudo samba-tool domain provision --realm=SO3.INET --domain=SO3 --server-role=dc --dns-backend=SAMBA_INTERNAL --adminpass='Admin2026*'
+sudo cp /var/lib/samba/private/krb5.conf /etc/krb5.conf
+grep "dns forwarder" /etc/samba/smb.conf
+sudo nmcli con mod ens33 ipv4.dns 127.0.0.1
+sudo nmcli con up ens33
+cat /etc/resolv.conf
+sudo systemctl enable --now samba
+systemctl is-active samba
+host -t SRV _ldap._tcp.so3.inet
+host -t A dc-20261154.so3.inet
+kinit administrator@SO3.INET
+
+CONTRASEÑA: Admin2026*
+
+klist
+smbclient -L dc-20261154.so3.inet --use-kerberos=required
+sudo samba-tool domain passwordsettings set --complexity=off
+sudo samba-tool user create lanegracubana 20261154
+sudo samba-tool user list
+wbinfo -u
+
+EN WINDOWS (CMD):
+ipconfig
+systeminfo | findstr /C:"Nombre del sistema operativo"
+changepk.exe /ProductKey VK7JG-NPHTM-C97JM-9MPGT-3V66T
+ncpa.cpl
+
+EN LA VENTANA DE RED:
+clic derecho en Ethernet > Propiedades > Protocolo de Internet version 4 > Propiedades
+IP: 192.168.106.30   Mascara: 255.255.255.0   Puerta de enlace: 192.168.106.2
+DNS preferido: 192.168.106.10
+Aceptar > Cerrar
+
+EN WINDOWS (CMD):
+ipconfig /flushdns
+ipconfig /all
+ping 192.168.106.10
+nslookup so3.inet
+nslookup -type=SRV _ldap._tcp.so3.inet
+sysdm.cpl
+
+EN LA VENTANA DE SISTEMA:
+Cambiar > Miembro de: Dominio > escribir SO3.INET > Aceptar
+USUARIO: administrator   CONTRASEÑA: Admin2026*
+sale Bienvenido al dominio SO3.INET > Aceptar > reiniciar Windows
+
+AL INICIAR WINDOWS:
+Otro usuario > usuario: SO3\lanegracubana   contraseña: 20261154
+
+EN WINDOWS (CMD):
+whoami
+echo %LOGONSERVER%
+
+EN SERVER:
+sudo samba-tool computer list
