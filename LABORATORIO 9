@@ -1,0 +1,288 @@
+Laboratorio 9
+
+=============================================
+DATOS QUE SE USAN EN TODO EL MODULO
+=============================================
+
+SERVER RHEL (Ansible Controller):   la IP que sale en hostname -I
+DROPLET DIGITAL OCEAN (ansible1):   IP_DROPLET  (sale en terraform output)
+WINDOWS (ansible2):                 IP_WINDOWS  (sale en ipconfig)
+USUARIO ANSIBLE:                    ansible
+CONTRASEÑA ANSIBLE EN WINDOWS:      Ansible2026*
+
+AVISO: cambia IP_DROPLET e IP_WINDOWS por las IPs reales en todo el archivo
+
+
+=============================================
+PRACTICA 1: WEBMIN
+=============================================
+
+EN SERVER RHEL:
+date
+hostnamectl
+cat /etc/redhat-release
+sudo subscription-manager status
+whoami
+hostname -I
+
+PEGAR TODO ESTE BLOQUE JUNTO:
+sudo tee /etc/yum.repos.d/webmin.repo <<EOF
+[Webmin]
+name=Webmin Distribution Neutral
+baseurl=https://download.webmin.com/download/newkey/yum
+enabled=1
+gpgcheck=1
+gpgkey=https://download.webmin.com/developers-key.asc
+EOF
+
+cat /etc/yum.repos.d/webmin.repo
+sudo rpm --import https://download.webmin.com/developers-key.asc
+sudo dnf makecache
+sudo dnf install -y webmin
+sudo systemctl enable --now webmin
+sudo systemctl status webmin
+sudo firewall-cmd --permanent --add-port=10000/tcp
+sudo firewall-cmd --reload
+sudo firewall-cmd --list-ports
+
+EN EL NAVEGADOR:
+https://IP_DEL_SERVER:10000
+AVISO: si sale advertencia de seguridad: Avanzado > Aceptar el riesgo y continuar
+usuario: lsantos   contraseña: la de tu usuario
+
+EN WEBMIN HACER:
+Usuarios:   System > Users and Groups > Create a new user > prueba_so3 > Create  (luego eliminarlo)
+Servicios:  System > Bootup and Shutdown > sshd > Stop, Start, Restart
+Red:        Networking > Network Configuration > Network Interfaces > ens33 > Static
+Software:   System > Software Packages > instalar htop  /  eliminar attr  /  Software Package Updates
+Archivos:   Tools > File Manager > /home > crear so3.txt > editar > eliminar
+Monitoreo:  Dashboard (CPU, memoria, disco)
+
+EN SERVER RHEL (comprobar lo hecho en Webmin):
+id prueba_so3
+systemctl status sshd
+ip a show ens33
+ip route
+nmcli device
+nmcli -f ipv4.method,ipv4.addresses,ipv4.gateway con show ens33
+rpm -q htop
+rpm -q attr
+ls /home
+free -h
+df -h
+date
+
+
+=============================================
+PRACTICA 2: TERRAFORM EN DIGITAL OCEAN
+=============================================
+
+AVISO: necesitas un token de Digital Ocean: panel web > API > Generate New Token (permisos Read y Write). Copialo, solo se muestra una vez
+
+EN SERVER RHEL:
+sudo dnf install -y dnf-plugins-core
+sudo dnf config-manager --add-repo https://rpm.releases.hashicorp.com/RHEL/hashicorp.repo
+sudo dnf install -y terraform
+terraform -version
+ssh-keygen -t ed25519 -N "" -f $HOME/.ssh/id_ed25519
+
+AVISO: si pregunta Overwrite (y/n), responde n (ya tienes la llave)
+
+cat $HOME/.ssh/id_ed25519.pub
+mkdir -p $HOME/terraform-do
+cd $HOME/terraform-do
+
+PEGAR TODO ESTE BLOQUE JUNTO:
+tee main.tf <<'EOF'
+terraform {
+  required_providers {
+    digitalocean = {
+      source  = "digitalocean/digitalocean"
+      version = "~> 2.0"
+    }
+  }
+}
+
+variable "do_token" {}
+
+provider "digitalocean" {
+  token = var.do_token
+}
+
+resource "digitalocean_ssh_key" "ansible" {
+  name       = "llave-ansible-leslie"
+  public_key = file("/home/lsantos/.ssh/id_ed25519.pub")
+}
+
+resource "digitalocean_droplet" "os3vm" {
+  image    = "ubuntu-22-04-x64"
+  name     = "OS3vm"
+  region   = "nyc1"
+  size     = "s-1vcpu-1gb"
+  ssh_keys = [digitalocean_ssh_key.ansible.fingerprint]
+}
+
+output "ip_droplet" {
+  value = digitalocean_droplet.os3vm.ipv4_address
+}
+EOF
+
+cat main.tf
+export TF_VAR_do_token="PEGAR_AQUI_TU_TOKEN"
+terraform init
+terraform plan
+terraform apply
+
+ESCRIBIR: yes
+
+terraform output
+
+AVISO: si sale SSH Key is already in use, borra la llave vieja en Digital Ocean > Settings > Security y repite terraform apply
+
+ssh root@IP_DROPLET
+
+ESCRIBIR yes (entra sin contraseña)
+
+exit
+
+EN EL NAVEGADOR: cloud.digitalocean.com > Droplets > debe salir OS3vm
+
+
+=============================================
+PRACTICA 3: ANSIBLE
+=============================================
+
+EN SERVER RHEL:
+sudo dnf install -y ansible-core python3-pip
+pip3 install --user pywinrm
+ansible-galaxy collection install ansible.windows community.windows chocolatey.chocolatey
+ansible --version
+
+EN SERVER RHEL, ENTRAR AL DROPLET:
+ssh root@IP_DROPLET
+
+DENTRO DEL DROPLET (como root):
+hostnamectl set-hostname ansible1
+adduser --disabled-password --gecos "" ansible
+usermod -aG sudo ansible
+echo "ansible ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/ansible
+mkdir -p /home/ansible/.ssh
+cp /root/.ssh/authorized_keys /home/ansible/.ssh/
+chown -R ansible:ansible /home/ansible/.ssh
+chmod 700 /home/ansible/.ssh
+chmod 600 /home/ansible/.ssh/authorized_keys
+exit
+
+EN WINDOWS (POWERSHELL COMO ADMINISTRADOR):
+net user ansible Ansible2026* /add
+net localgroup Administradores ansible /add
+Set-NetConnectionProfile -NetworkCategory Private
+winrm quickconfig -q
+Enable-PSRemoting -Force
+Set-Item -Path WSMan:\localhost\Service\Auth\Basic -Value $true
+Set-Item -Path WSMan:\localhost\Service\AllowUnencrypted -Value $true
+reg add HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System /v LocalAccountTokenFilterPolicy /t REG_DWORD /d 1 /f
+New-NetFirewallRule -DisplayName "WinRM 5985" -Direction Inbound -LocalPort 5985 -Protocol TCP -Action Allow
+ipconfig
+Rename-Computer -NewName ansible2 -Restart
+
+AVISO: anota la IP de ipconfig antes, Windows se reinicia con el ultimo comando
+
+EN SERVER RHEL:
+ssh ansible@IP_DROPLET
+
+ESCRIBIR yes (debe entrar sin contraseña)
+
+exit
+sudo mkdir -p /etc/ansible
+
+PEGAR TODO ESTE BLOQUE JUNTO (antes cambiar IP_DROPLET e IP_WINDOWS):
+sudo tee /etc/ansible/hosts <<EOF
+[linux]
+ansible1 ansible_host=IP_DROPLET ansible_user=ansible ansible_ssh_private_key_file=/home/lsantos/.ssh/id_ed25519
+
+[win]
+ansible2 ansible_host=IP_WINDOWS
+
+[win:vars]
+ansible_user=ansible
+ansible_password=Ansible2026*
+ansible_connection=winrm
+ansible_winrm_transport=basic
+ansible_port=5985
+ansible_winrm_server_cert_validation=ignore
+EOF
+
+cat /etc/ansible/hosts
+ansible all --list-hosts
+ansible linux -m ping
+ansible win -m win_ping
+
+DEBE SALIR "ping": "pong" EN LOS DOS
+
+
+=============================================
+PRACTICA 4: COMANDOS AD-HOC
+=============================================
+
+EN SERVER RHEL:
+ansible win -m win_shell -a "New-Item -Path C:/Users/ansible/Desktop/archivo.txt -ItemType File -Force -Value 'Prueba Leslie 20261154'"
+ansible win -m win_copy -a "src=C:/Users/ansible/Desktop/archivo.txt dest=C:/Users/ansible/Documents/archivo.txt remote_src=yes"
+ansible win -m win_shell -a "dir C:/Users/ansible/Documents"
+ansible linux -m reboot -b
+ansible linux -m shell -a "uptime"
+
+
+=============================================
+PRACTICA 5: PLAYBOOKS
+=============================================
+
+EN SERVER RHEL:
+mkdir -p $HOME/playbooks
+cd $HOME/playbooks
+
+PEGAR TODO ESTE BLOQUE JUNTO:
+tee notepad.yml <<EOF
+- name: Instalar Notepad++ en Windows
+  hosts: win
+  tasks:
+    - name: Instalar notepad++ con chocolatey
+      chocolatey.chocolatey.win_chocolatey:
+        name: notepadplusplus
+        state: present
+EOF
+
+ansible-playbook notepad.yml
+
+AVISO: la primera vez tarda porque instala chocolatey en Windows. Al final debe salir changed=1 failed=0
+
+PEGAR TODO ESTE BLOQUE JUNTO:
+tee nginx.yml <<EOF
+- name: Instalar NGINX en Linux
+  hosts: linux
+  become: yes
+  tasks:
+    - name: Instalar nginx
+      apt:
+        name: nginx
+        state: present
+        update_cache: yes
+    - name: Iniciar nginx
+      service:
+        name: nginx
+        state: started
+        enabled: yes
+EOF
+
+ansible-playbook nginx.yml
+curl http://IP_DROPLET
+
+EN EL NAVEGADOR:
+http://IP_DROPLET   (debe salir Welcome to nginx)
+
+
+AL TERMINAR EL LABORATORIO (para que no te cobren):
+cd $HOME/terraform-do
+terraform destroy
+
+ESCRIBIR: yes
