@@ -1,0 +1,89 @@
+Laboratorio 2
+ 
+PRACTICA 1: Repositorios y Bashtop
+============================================
+
+sudo nmcli connection modify ens33 ipv4.method auto ipv4.addresses "" ipv4.gateway "" ipv4.dns ""
+sudo nmcli connection up ens33
+ping -c 3 google.com
+sudo dnf update -y
+sudo dnf upgrade -y
+sudo dnf check
+sudo dnf repolist all
+dnf search bashtop
+sudo dnf install git -y
+git clone https://github.com/aristocratos/bashtop.git
+cd bashtop
+ls
+./bashtop
+
+    para salir de bashtop presionar q
+
+pwd
+cd ..
+rm -rf bashtop
+rm -rf ~/.config/bashtop
+ls bashtop
+ls ~/.config/bashtop
+sudo dnf autoremove -y
+sudo dnf clean all
+
+
+PRACTICA 2: cron y at
+============================================
+
+sudo crontab -e
+
+    presionar i y escribir:
+    0 23 * * * /usr/bin/dnf update -y
+    0 3 * * 0 /usr/sbin/reboot
+    Esc  :wq
+
+sudo crontab -l
+
+sudo dnf install at -y
+sudo systemctl enable --now atd
+ls /tmp
+sudo at now + 1 minute
+
+    escribir:
+    rm -rf /tmp/*
+    Enter y luego Ctrl + D
+
+sudo atq
+sleep 70
+sudo atq
+ls /tmp
+
+
+PRACTICA 3: Disco nuevo, ext4 y mount
+============================================
+
+lsblk
+sudo fdisk /dev/sdb
+
+    n   Enter
+    p   Enter
+    1   Enter
+    Enter
+    Enter
+    w   Enter
+
+lsblk
+sudo mkfs.ext4 /dev/sdb1
+lsblk -f
+cd ~/Escritorio
+mkdir less
+ls
+sudo mount /dev/sdb1 /home/lsantos/Escritorio/less
+findmnt /dev/sdb1
+cd less
+sudo touch AdrianAlcantara.txt
+ls
+cd ..
+sudo umount /dev/sdb1
+findmnt /dev/sdb1
+sudo mount /dev/sdb1 /mnt
+cd /mnt
+ls
+pwd
